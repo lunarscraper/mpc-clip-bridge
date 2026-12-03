@@ -1,0 +1,156 @@
+# mpc-clip-bridge
+
+`mpc-clip-bridge` is an opt-in `LD_PRELOAD` addin that gives MPC plugins a socket API (`/run/mpc-ext.sock`) to the MPC app's clips.
+
+It exposes native multi-track clip read, surgical write, track metadata, and loop-length control without moving the MPC's UI selection. **TrackBoy** is the first client plugin; other plugins and the bundled `mpc-clip-ctl` CLI can use the same socket.
+
+> **WARNING — EXPERIMENTAL / USE AT YOUR OWN RISK.** This is an unofficial addin for **MPC OS `3.10.1.12`**. It hooks internal functions inside `/usr/bin/MPC` via Developer Mode SSH. **Back up your projects and SD card** before installing. Not affiliated with or supported by Akai Professional / inMusic.
+
+## Demo
+
+[![TrackBoy reading and writing MPC clips via mpc-clip-bridge](https://img.youtube.com/vi/pJdCz3IE0R4/hqdefault.jpg)](https://youtu.be/pJdCz3IE0R4)
+
+40-second clip showing TrackBoy reading and writing MPC clips through the bridge.
+
+## Safety
+
+The addin is designed to stay inert unless the running MPC binary is one it knows:
+
+- It arms **only** if `/proc/self/exe` is `/usr/bin/MPC`, the CPU architecture and exact 20-byte GNU Build ID match a per-build profile in `src/profiles.c`, **and** all 3 hook prologues match that profile (8 bytes on ARM32, 16 bytes on AArch64). Those checks run before any code page is modified.
+- On any other firmware build, or if any prologue mismatches, the library **refuses to arm and stays completely inert**.
+- Kill switches (either one is enough):
+  - environment variable `MPC_CLIP_BRIDGE_DISABLE=1`
+  - the file `/data/mpc-addins/clip-bridge/disabled`
+- This repository contains **no firmware bytes**, MPC app binaries, dumps, or signing salts. Hook addresses and short prologue signatures in the profile table are the only binary-derived data here. See [docs/PORTING.md](docs/PORTING.md) for how new builds are added.
+
+A one-command uninstaller is included (see [Revert / Uninstall](#revert--uninstall)).
+
+## Supported builds
+
+| Profile | Arch | Devices | GNU Build ID | Status |
+|---|---|---|---|---|
+| `gen1-3.10.1.12` | `armhf` (ELF32 ARM) | Gen 1 MPC One / Live / X / Key 61 | `851d050eb03ce0b8663aaa572b2599813cbf53d4` | Verified on Gen 1 MPC One |
+| `gen2-3.10.1.12` | `aarch64` (ELF64 AArch64) | Gen 2 MPC One G2 / XL / Live III / Key 37 G2 | `8b28179d89277a5f73c30be90740766e6166b837` | **Community-tested (partial)** on MPC Live III |
+| `force-3.10.1.12` | `armhf` (ELF32 ARM) | Akai Force | `1d93533452bc330028ca60b735b83a4be3e4ebbd` | Derived offline from the Force binary, **not yet tested on hardware** |
+
+The **Akai Force** (MPC OS `3.10.1.12`) has a profile since 1.2.0 (this fork). It uses the same armv7 build as Gen 1; see [docs/FORCE-PORT.md](docs/FORCE-PORT.md). Additional Build IDs (for example Gen 2 `3.10.1.49`) can be added as data entries in `src/profiles.c` — see [docs/PORTING.md](docs/PORTING.md).
+
+The Gen 2 community report by sd88me covers an MPC Live III running MPC OS `3.10.1.12` with the `gen2-3.10.1.12` profile. The bridge was built from `6168796` and ran alongside other `LD_PRELOAD` addins. That report does not cover the 1.0.1 aarch64 zip, which is packaged and not yet tested on hardware. [sd88me's MPC-ForceLink project](https://github.com/sd88me/MPC-ForceLink)
+
+- `HELLO`, `TRACKS` (including plugin names), `LIST`, and `READ` worked across two plugin tracks, including a track that was out of focus.
+- `WRITE` and `DELETE` worked on a non-selected plugin track while another track stayed selected and notes played back. Step sequencer polling ran for hours, and the bridge loaded again after reboot.
+- Gen 2 hardware checks still to run include `WRITE_BATCH`, `REPLACE`, `SET_LEN`, writes to Main (`row=0`), and non-plugin track types.
+
+## 1.2.0 (fork)
+
+- Added the `force-3.10.1.12` profile for the Akai Force (armv7, same `.so` as Gen 1). All addresses were re-derived from the Force's `/usr/bin/MPC` and checked against it; `POS` is included. Not yet tested on hardware.
+- GitHub Actions workflow builds the armv7 addin and uploads a ready-to-install folder.
+
+## 1.1.0
+
+- Added read-only `POS` and `POS <col>` commands returning live clip playhead ticks (960 PPQ), effective loop length, independent Main `loop_len`, global `playing`/`rec`, live `bpm`, time signature (`ts_num`/`ts_den`), `seq_tick`/`seq_len`, monotonic timestamp (`ts_us`), and `epoch`.
+- `HELLO` now advertises `pos` in `caps=` on profiles with verified playhead coordinates (`gen1-3.10.1.12` and `gen2-3.10.1.12`). Zero new hooks.
+- `mpc-clip-ctl` now supports `pos` and `pos <col>`.
+- Gen 1 (`armv7`) is verified live on an MPC One. Gen 2 (`aarch64`) is packaged and not yet tested on hardware.
+- Ships as a new release beside 1.0.1.
+
+## 1.0.1
+
+- `LIST` now reports `loop_len` on Main (`row=0`): the track's independent loop length in ticks, or `0` when the track follows the sequence.
+- Release zips for both architectures include `LICENSE` and the catalogue installer metadata. Install from the `MPC-Clip-Bridge-1.0.1` folder.
+- Gen 1 is verified on an MPC One running this 1.0.1 armv7 build. The Gen 2 aarch64 zip is packaged and not tested on hardware. The original Force is still not supported.
+- This is a new release beside 1.0.0.
+
+## Protocol
+
+The socket speaks a newline-delimited line protocol on `/run/mpc-ext.sock`. `HELLO` currently advertises **protocol v2** (`proto=2`). The full command and response set is documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
+
+`LIST` reports the effective playback length in `len` (ticks). Main/Sequence rows (`row=0`) also report `loop_len`, the track's independent loop length in ticks. `loop_len=0` means the track follows the sequence length.
+
+The MPC Live III report observed `LIST` state `2` for stopped clips and `4` for playing clips. The meanings of other values are unknown.
+
+**Important for VST2 plugins:** never perform synchronous socket I/O on the MPC's UI or audio callbacks (that would deadlock the UI thread). Run socket I/O on a background thread.
+
+The server accepts up to 8 concurrent clients, so TrackBoy and `mpc-clip-ctl` can run at the same time.
+
+## Build & test
+
+Host unit tests and Docker cross-builds (outputs go to `build/`, which is gitignored):
+
+```sh
+# 1. Host unit tests (protocol parser/formatter + profile lookup & prologue checks)
+cc -std=gnu11 -O2 -Wall -Wextra -Werror -o /tmp/test_proto test/test_proto.c src/proto.c && /tmp/test_proto
+cc -std=gnu11 -O2 -Wall -Wextra -Werror -o /tmp/test_profiles test/test_profiles.c src/profiles.c && /tmp/test_profiles
+
+# 2. Cross-compile Gen 1 armhf (glibc <= 2.31, 0 exported symbols) via Docker -> build/
+./build_armhf.sh
+
+# 3. Cross-compile Gen 2 aarch64 (glibc <= 2.39, 0 exported symbols) via Docker -> build/aarch64/
+./build_aarch64.sh
+```
+
+### Package local builds
+
+After both cross-builds, use the packager from an Open MPC checkout to create the two catalogue zips in `dist/`. Each zip includes `LICENSE` and an `mpc-plugin.json` with the architecture read from the built library. [Open MPC addin packaging](https://github.com/open-mpc/mpc-vst-plugins/blob/main/docs/ADDINS.md)
+
+```sh
+version=1.0.1
+OPEN_MPC=/path/to/mpc-vst-plugins ./packaging/package_release.sh "$version"
+python3 test/test_packaging.py "dist/MPC-Clip-Bridge-$version-mpc-armv7.zip" \
+    "dist/MPC-Clip-Bridge-$version-mpc-aarch64.zip"
+```
+
+Use a new version for a new release.
+
+## Install
+
+Release zips use the Open MPC catalogue addin layout and installer. Choose `MPC-Clip-Bridge-<ver>-mpc-armv7.zip` for Gen 1 or `MPC-Clip-Bridge-<ver>-mpc-aarch64.zip` for Gen 2. For a source build, use the local packaging command above and unzip the archive for your device. The installer reads `arch` from the generated `mpc-plugin.json` and assumes Gen 1 if the file is absent. [Installer details](docs/INSTALL-DIFF.md)
+
+Requires Developer Mode SSH on the MPC:
+
+1. Unzip the release for your device and copy the folder to `/tmp/` on the MPC:
+   ```sh
+   scp -r MPC-Clip-Bridge-1.0.1 root@<mpc-ip>:/tmp/
+   ```
+2. Install on the MPC (chains into the shared `90-mpc-addins.conf` drop-in and offers to restart `acvs`):
+   ```sh
+   ssh -t root@<mpc-ip> "sh /tmp/MPC-Clip-Bridge-1.0.1/install.sh"
+   ```
+3. Verify live:
+   ```sh
+   ssh root@<mpc-ip> "/data/mpc-addins/clip-bridge/mpc-clip-ctl hello"
+   ssh root@<mpc-ip> "/data/mpc-addins/clip-bridge/mpc-clip-ctl tracks"
+   ssh root@<mpc-ip> "/data/mpc-addins/clip-bridge/mpc-clip-ctl list"
+   ssh root@<mpc-ip> "/data/mpc-addins/clip-bridge/mpc-clip-ctl set-len 1 0 1920"   # set Track 2 Main loop to 8 steps
+   ```
+
+`install.sh` accepts `-y` to restart without asking, or `-n` to skip the restart.
+
+## Revert / Uninstall
+
+```sh
+ssh -t root@<mpc-ip> "sh /data/mpc-addins/clip-bridge/uninstall.sh"
+```
+
+Emergency kill switch without uninstalling:
+
+```sh
+ssh root@<mpc-ip> "touch /data/mpc-addins/clip-bridge/disabled && systemctl restart acvs"
+```
+
+## How it works
+
+- Verifies the process, Build ID, and hook prologues as described in [Safety](#safety), then installs 3 hooks: `MpcClipLanes` constructor/destructor (to capture the live root: primary `flag=0` clip lanes and live `Project`) and `PerThreadQueues::dispatch` (UI thread only, verified via `CommandFactory -> ThreadQueues` UI sub-queue at reentrancy depth 0) to run queued socket requests on the MPC's UI thread.
+- Reads notes via `MpcClipLanes::Lookup` plus `lower_bound` and libstdc++ `_Rb_tree_increment`.
+- Writes, replaces, deletes, and resizes through MPC's own native `CommandFactory` (`ModifySequenceEventListCommand`, `SetClipLengthCommand`, `SetAndEnableIndependentTrackLengthCommand`), so Undo/Redo, Grid View redraw, and `.xpj` saving are preserved on any track or clip — selected or not, Drum, Plugin, Keygroup, MIDI, or CV.
+
+MPC Undo can group consecutive bridge writes into a single step. In the Live III report, one Undo reverted three consecutive note writes.
+
+## Credits
+
+- ARM32 trampoline gate and native MPC `ModifySequenceEventListCommand` / `MpcClipLanes` ABI adapted from [zsoltf/mpc-3-ce](https://github.com/zsoltf/mpc-3-ce) (MIT).
+- Addin packaging and `LD_PRELOAD` coexistence conventions from [open-mpc/mpc-vst-plugins](https://github.com/open-mpc/mpc-vst-plugins) (`docs/ADDINS.md`).
+
+## Licence
+
+mpc-clip-bridge is released under the MIT License. See [LICENSE](LICENSE).
