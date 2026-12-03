@@ -14,5 +14,13 @@
     "firmware": "3.10.1.12",
     "date": "2026-12-01",
     "notes": "Gen1 only. Firmware build 3.10.1.12, Build ID 851d050eb03ce0b8663aaa572b2599813cbf53d4. Asset MPC-Clip-Bridge-1.0.1-mpc-armv7.zip sha256 ed96183f0a2fbab686ba8479b2313fe4aa976d911de0c3fa85c1fa5115b5d128 (mpc_clip_bridge.so md5 1307672f8d392192d61c52738123c305). Tested by Stampman3000: install and TrackBoy native clip read/write working, including LIST independent Main track loop lengths. Not tested on aarch64/Gen2."
+  },
+  {
+    "id": "clip-bridge",
+    "version": "1.2.0",
+    "device": "Akai Force",
+    "firmware": "3.10.1.12",
+    "date": "2026-12-03",
+    "notes": "Force profile force-3.10.1.12, Build ID 1d93533452bc330028ca60b735b83a4be3e4ebbd. Tested by lunarscraper: install, hello/tracks/list/read/pos, write (clip auto-create), undo, set-len, clear working."
   }
 ]

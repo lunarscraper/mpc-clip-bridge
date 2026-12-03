@@ -31,7 +31,7 @@ A one-command uninstaller is included (see [Revert / Uninstall](#revert--uninsta
 |---|---|---|---|---|
 | `gen1-3.10.1.12` | `armhf` (ELF32 ARM) | Gen 1 MPC One / Live / X / Key 61 | `851d050eb03ce0b8663aaa572b2599813cbf53d4` | Verified on Gen 1 MPC One |
 | `gen2-3.10.1.12` | `aarch64` (ELF64 AArch64) | Gen 2 MPC One G2 / XL / Live III / Key 37 G2 | `8b28179d89277a5f73c30be90740766e6166b837` | **Community-tested (partial)** on MPC Live III |
-| `force-3.10.1.12` | `armhf` (ELF32 ARM) | Akai Force | `1d93533452bc330028ca60b735b83a4be3e4ebbd` | Derived offline from the Force binary, **not yet tested on hardware** |
+| `force-3.10.1.12` | `armhf` (ELF32 ARM) | Akai Force | `1d93533452bc330028ca60b735b83a4be3e4ebbd` | **Verified on hardware** (read, write, undo, set-len, clear, pos) |
 
 The **Akai Force** (MPC OS `3.10.1.12`) has a profile since 1.2.0 (this fork). It uses the same armv7 build as Gen 1; see [docs/FORCE-PORT.md](docs/FORCE-PORT.md). Additional Build IDs (for example Gen 2 `3.10.1.49`) can be added as data entries in `src/profiles.c` — see [docs/PORTING.md](docs/PORTING.md).
 
@@ -43,7 +43,7 @@ The Gen 2 community report by sd88me covers an MPC Live III running MPC OS `3.10
 
 ## 1.2.0 (fork)
 
-- Added the `force-3.10.1.12` profile for the Akai Force (armv7, same `.so` as Gen 1). All addresses were re-derived from the Force's `/usr/bin/MPC` and checked against it; `POS` is included. Not yet tested on hardware.
+- Added the `force-3.10.1.12` profile for the Akai Force (armv7, same `.so` as Gen 1). All addresses were re-derived from the Force's `/usr/bin/MPC` and checked against it; `POS` is included. Verified on an Akai Force (read, write, undo, set-len, clear, pos).
 - GitHub Actions workflow builds the armv7 addin and uploads a ready-to-install folder.
 
 ## 1.1.0

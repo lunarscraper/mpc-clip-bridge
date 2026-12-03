@@ -5,8 +5,8 @@ Ziel: mpc-clip-bridge läuft auf der Akai Force (MPC OS 3.10.1.12). Danach kann 
 | Phase | Inhalt | Stand |
 |---|---|---|
 | 1 | Force-Profil aus `/usr/bin/MPC` ableiten | **erledigt** (offline geprüft) |
-| 2 | Build und Lesetest auf der Force | offen |
-| 3 | Schreibtest mit Undo und Speichern | offen |
+| 2 | Build und Lesetest auf der Force | **erledigt** (03.12.2026) |
+| 3 | Schreibtest mit Undo | **erledigt** (03.12.2026), Speichern/Neuladen noch offen |
 | 4 | DrumGen: „TO CLIP“ in den ausgewählten Clip | offen |
 
 ## Ausgangslage
@@ -58,6 +58,21 @@ Die Werte wurden aber nicht einfach verschoben übernommen: Jeder einzelne wurde
 Nur aus Gen 1 übernommen, nicht einzeln nachgewiesen: Track-Loop-Schalter (+0x518) und die tieferen Transport-/Tempo-Felder von `POS`. Beides wird nur gelesen und angezeigt; ein Fehler dort ergäbe falsche Zahlen, keinen Absturz.
 
 Ergebnis: Eintrag `force-3.10.1.12` in `src/profiles.c`, Tests in `test/test_profiles.c` (3 Profile, alle bestanden).
+
+## Testergebnis auf der Force (03.12.2026)
+
+Projekt „BassHouse“ (7 Spuren, Drumspur „BassHouse Kit“ = Spalte 2):
+
+- `hello`: `fw=3.10.1.12 caps=…,pos ready=1 cols=7 rows=9`
+- `tracks`: alle 7 Spuren mit richtigem Namen und Typ (6 × audio, 1 × drum)
+- `list`: 40 Clips, Notenzahlen und Längen plausibel (Drum-Clips 9/26/19 Noten)
+- `read 2 4`: 26 Noten, Kick (Note 40 = Pad A05) auf jeder Viertel
+- `pos`: `playing=1 bpm=126.00 ts=4/4`, Playhead aller laufenden Clips
+- `write 2 1 40 0 127 240`: neuer Clip „BassHouse Kit 1“, Note auf 1.1 Pad A05; zweimal Undo entfernt Note und Clip
+- `set-len 2 1 3840`: LOOP LENGTH wird 1 Takt; Antwort `len=7680`, weil `clip_extent` das Maximum aus Clip-Länge (2 Takte) und Loop-Ende meldet
+- `clear 2 1`: Clip geleert
+
+Hinweise für Phase 4: Note 36 = Pad A01. `WRITE` ist additiv (doppeltes Schreiben stapelt Noten), DrumGen nutzt deshalb `REPLACE`.
 
 ## Phase 2 – Build und Lesetest auf der Force
 
