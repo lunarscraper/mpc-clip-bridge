@@ -137,7 +137,29 @@ static const CbProfile CB_PROFILES[] = {
         .off_transport_playing      = 0x114u,
         .rva_seq_get_now_tick       = 0x01ff99ccu,
         .rva_cp_get_clip_tick       = 0x01fdac3cu,
-        .rva_cp_is_clip_playing     = 0x01fdaa18u
+        .rva_cp_is_clip_playing     = 0x01fdaa18u,
+
+        .off_track_color            = 0x618u,
+        .off_clip_pool_scenes       = 0x060u,
+        .scene_stride               = 136u,
+        .off_scene_name             = 0x010u,
+        .off_scene_color            = 0x024u,
+
+        .rva_lanes_launch_clip      = 0x01026f8cu,
+        .rva_lanes_launch_row       = 0x01025d78u,
+        .rva_lanes_stop_track       = 0x01026190u,
+        .rva_lanes_stop_all         = 0x010263c4u,
+
+        .off_root_engine_mode       = 0x118u,
+        .rva_engine_mode_vptr       = 0x06df29a4u,
+        .off_engine_mode_current    = 0x040u,
+        .rva_modal_mgr_ptr          = 0x07089228u,
+        .rva_modal_mgr_vptr         = 0x06de54a4u,
+        .off_modal_mgr_count        = 0x014u,
+
+        .rva_seq_play               = 0x0200b86cu,
+        .rva_seq_stop               = 0x0200954cu,
+        .rva_playback_stop          = 0x02023858u
     },
 
     /* ----------------------------------------------------------------------
@@ -272,7 +294,33 @@ static const CbProfile CB_PROFILES[] = {
         .off_transport_playing      = 0x114u,
         .rva_seq_get_now_tick       = 0x01ff95ccu,
         .rva_cp_get_clip_tick       = 0x01fda83cu,
-        .rva_cp_is_clip_playing     = 0x01fda618u
+        .rva_cp_is_clip_playing     = 0x01fda618u,
+
+        /* meta: struct offsets identical to Gen 1 (stride 136 = add #0x88 in the lanes code) */
+        .off_track_color            = 0x618u,
+        .off_clip_pool_scenes       = 0x060u,
+        .scene_stride               = 136u,
+        .off_scene_name             = 0x010u,
+        .off_scene_color            = 0x024u,
+
+        /* launch/stop: MpcClipLanes vtable slots 16 / 35 / 36 / 37 (Gen 1 - 0x40) */
+        .rva_lanes_launch_clip      = 0x01026f4cu,
+        .rva_lanes_launch_row       = 0x01025d38u,
+        .rva_lanes_stop_track       = 0x01026150u,
+        .rva_lanes_stop_all         = 0x01026384u,
+
+        /* focus: not ported (juce::ModalComponentManager singleton not located) -> ERR focus_unavailable */
+        .off_root_engine_mode       = 0u,
+        .rva_engine_mode_vptr       = 0u,
+        .off_engine_mode_current    = 0u,
+        .rva_modal_mgr_ptr          = 0u,
+        .rva_modal_mgr_vptr         = 0u,
+        .off_modal_mgr_count        = 0u,
+
+        /* transport: Gen 1 - 0x400; Sequencer::play reads Playback at +0x3ec */
+        .rva_seq_play               = 0x0200b46cu,
+        .rva_seq_stop               = 0x0200914cu,
+        .rva_playback_stop          = 0x02023458u
     },
 
     /* ----------------------------------------------------------------------
@@ -406,7 +454,29 @@ static const CbProfile CB_PROFILES[] = {
         .off_transport_playing      = 0x1f0u,
         .rva_seq_get_now_tick       = 0x02479140u,
         .rva_cp_get_clip_tick       = 0x0245e3a0u,
-        .rva_cp_is_clip_playing     = 0x0245e1b0u
+        .rva_cp_is_clip_playing     = 0x0245e1b0u,
+
+        .off_track_color            = 0xba8u,
+        .off_clip_pool_scenes       = 0x0c0u,
+        .scene_stride               = 224u,
+        .off_scene_name             = 0x020u,
+        .off_scene_color            = 0x044u,
+
+        .rva_lanes_launch_clip      = 0x0165b5e8u,
+        .rva_lanes_launch_row       = 0x0165a560u,
+        .rva_lanes_stop_track       = 0x0165a8c8u,
+        .rva_lanes_stop_all         = 0x0165ab00u,
+
+        .off_root_engine_mode       = 0x210u,
+        .rva_engine_mode_vptr       = 0x07b69a38u,
+        .off_engine_mode_current    = 0x080u,
+        .rva_modal_mgr_ptr          = 0x07ff8ab0u,
+        .rva_modal_mgr_vptr         = 0x07b49c90u,
+        .off_modal_mgr_count        = 0x024u,
+
+        .rva_seq_play               = 0x02489744u,
+        .rva_seq_stop               = 0x02487840u,
+        .rva_playback_stop          = 0x0249ef00u
     }
 };
 

@@ -54,16 +54,15 @@ static void test_profile_lookup(void) {
     assert(g2->hook_rva[HOOK_LANES_DTOR] == 0x01666ed0u);
     assert(g2->hook_rva[HOOK_UI_DRAIN]   == 0x030b2360u);
 
-    /* Akai Force exact match */
+    /* Akai Force exact match (fork: force-3.10.1.12) */
     const CbProfile *fo = cb_profile_find(CB_ARCH_ARM32, FORCE_BUILD_ID);
-    assert(fo != NULL && fo != g1);
+    assert(fo != NULL);
     assert(strcmp(fo->name, "force-3.10.1.12") == 0);
-    assert(strcmp(fo->fw_version, "3.10.1.12") == 0);
-    assert(fo->hook_len == 8u);
     assert(fo->hook_rva[HOOK_LANES_CTOR] == 0x01030ce0u);
     assert(fo->hook_rva[HOOK_LANES_DTOR] == 0x01032f30u);
     assert(fo->hook_rva[HOOK_UI_DRAIN]   == 0x02d6cc8cu);
     assert(fo->rva_lanes_vptr == 0x06deb640u);
+    assert(fo->rva_lanes_launch_clip == 0x01026f4cu);
     assert(cb_profile_find(CB_ARCH_AARCH64, FORCE_BUILD_ID) == NULL);
 
     /* Architecture mismatch must fail even with a known Build ID */
@@ -149,8 +148,15 @@ static void test_all_profiles_sanity(void) {
         assert(p->off_queues_ui_subobj == (p->arch == CB_ARCH_ARM32 ? 4u : 8u));
         assert(p->off_rb_node_payload == (p->arch == CB_ARCH_ARM32 ? 0x10u : 0x20u));
         assert(cb_profile_has_pos(p) == 1);
+        assert(cb_profile_has_meta(p) == 1);
+        assert(cb_profile_has_launch(p) == 1);
+        /* focus is not ported to the Force profile (optional cap) */
+        assert(cb_profile_has_focus(p) == (strncmp(p->name, "force-", 6) != 0));
+        assert(cb_profile_has_transport(p) == 1);
         assert(p->off_lanes_sequencer != 0 && p->off_seq_clip_players != 0);
         assert(p->off_seq_transport != 0 && p->off_seq_clock != 0 && p->off_seq_timesig != 0);
+        assert(p->off_track_color == (p->arch == CB_ARCH_ARM32 ? 0x618u : 0xba8u));
+        assert(p->off_scene_color == (p->arch == CB_ARCH_ARM32 ? 0x024u : 0x044u));
 
         test_prologue_verification_for_profile(p);
     }

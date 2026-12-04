@@ -1,8 +1,10 @@
 # mpc-clip-bridge
 
+[![CI](https://github.com/stampman3000-jpg/mpc-clip-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/stampman3000-jpg/mpc-clip-bridge/actions/workflows/ci.yml)
+
 `mpc-clip-bridge` is an opt-in `LD_PRELOAD` addin that gives MPC plugins a socket API (`/run/mpc-ext.sock`) to the MPC app's clips.
 
-It exposes native multi-track clip read, surgical write, track metadata, and loop-length control without moving the MPC's UI selection. **TrackBoy** is the first client plugin; other plugins and the bundled `mpc-clip-ctl` CLI can use the same socket.
+It exposes native multi-track clip read, surgical write, track metadata, loop-length control, clip launch, UI focus state, and play/stop without moving the MPC's UI selection. **TrackBoy** is the first client plugin; other plugins and the bundled `mpc-clip-ctl` CLI can use the same socket.
 
 > **WARNING — EXPERIMENTAL / USE AT YOUR OWN RISK.** This is an unofficial addin for **MPC OS `3.10.1.12`**. It hooks internal functions inside `/usr/bin/MPC` via Developer Mode SSH. **Back up your projects and SD card** before installing. Not affiliated with or supported by Akai Professional / inMusic.
 
@@ -31,9 +33,9 @@ A one-command uninstaller is included (see [Revert / Uninstall](#revert--uninsta
 |---|---|---|---|---|
 | `gen1-3.10.1.12` | `armhf` (ELF32 ARM) | Gen 1 MPC One / Live / X / Key 61 | `851d050eb03ce0b8663aaa572b2599813cbf53d4` | Verified on Gen 1 MPC One |
 | `gen2-3.10.1.12` | `aarch64` (ELF64 AArch64) | Gen 2 MPC One G2 / XL / Live III / Key 37 G2 | `8b28179d89277a5f73c30be90740766e6166b837` | **Community-tested (partial)** on MPC Live III |
-| `force-3.10.1.12` | `armhf` (ELF32 ARM) | Akai Force | `1d93533452bc330028ca60b735b83a4be3e4ebbd` | **Verified on hardware** (read, write, undo, set-len, clear, pos) |
+| `force-3.10.1.12` | `armhf` (ELF32 ARM) | Akai Force (fork lunarscraper) | `1d93533452bc330028ca60b735b83a4be3e4ebbd` | Clips/POS **verified on hardware**; launch/meta/transport derived offline; no `focus` |
 
-The **Akai Force** (MPC OS `3.10.1.12`) has a profile since 1.2.0 (this fork). It uses the same armv7 build as Gen 1; see [docs/FORCE-PORT.md](docs/FORCE-PORT.md). Additional Build IDs (for example Gen 2 `3.10.1.49`) can be added as data entries in `src/profiles.c` — see [docs/PORTING.md](docs/PORTING.md).
+The **Akai Force** (MPC OS `3.10.1.12`) is supported by this fork (lunarscraper) with the same armv7 build as Gen 1; see [docs/FORCE-PORT.md](docs/FORCE-PORT.md). Additional Build IDs (for example Gen 2 `3.10.1.49`) can be added as data entries in `src/profiles.c` — see [docs/PORTING.md](docs/PORTING.md).
 
 The Gen 2 community report by sd88me covers an MPC Live III running MPC OS `3.10.1.12` with the `gen2-3.10.1.12` profile. The bridge was built from `6168796` and ran alongside other `LD_PRELOAD` addins. That report does not cover the 1.0.1 aarch64 zip, which is packaged and not yet tested on hardware. [sd88me's MPC-ForceLink project](https://github.com/sd88me/MPC-ForceLink)
 
@@ -41,10 +43,32 @@ The Gen 2 community report by sd88me covers an MPC Live III running MPC OS `3.10
 - `WRITE` and `DELETE` worked on a non-selected plugin track while another track stayed selected and notes played back. Step sequencer polling ran for hours, and the bridge loaded again after reboot.
 - Gen 2 hardware checks still to run include `WRITE_BATCH`, `REPLACE`, `SET_LEN`, writes to Main (`row=0`), and non-plugin track types.
 
-## 1.2.0 (fork)
+## 1.3.1 (fork lunarscraper) — 4 Dec 2026
 
-- Added the `force-3.10.1.12` profile for the Akai Force (armv7, same `.so` as Gen 1). All addresses were re-derived from the Force's `/usr/bin/MPC` and checked against it; `POS` is included. Verified on an Akai Force (read, write, undo, set-len, clear, pos).
-- GitHub Actions workflow builds the armv7 addin and uploads a ready-to-install folder.
+- Upstream 1.3.0 plus the `force-3.10.1.12` profile for the Akai Force (armv7, same `.so` as Gen 1).
+- Clips, `POS`, `SET_LEN` and Undo verified on a Force (3 Dec 2026, with 1.2.0-fork).
+- New in this profile: `meta` (track colour, scenes), `launch` (`LAUNCH`/`STOP`/`STOP_ALL`, MpcClipLanes vtable slots 16/35/36/37) and `transport` (`PLAY_TOGGLE`); addresses re-derived from the Force binary and checked, not yet tested on hardware.
+- `focus` is not ported (the JUCE modal-manager singleton was not located); `FOCUS` answers `ERR focus_unavailable`.
+
+## 1.3.0 — 3 Dec 2026
+
+- Added read-only UI focus state (`focus` cap): `FOCUS` returns the MPC's current screen/mode ID, the number of open modal windows (popups, file dialogs, naming keyboards), the current track column, its name, and its plugin name. Built for TrackBoy's native USB keyboard support, so a plugin can act on keys only while its own editor is on screen and no popup is open.
+- Added global transport play/stop (`transport` cap): `PLAY_TOGGLE` starts the sequencer when stopped and stops it when playing, through the MPC's own `Sequencer::play` / `Sequencer::stop` + `Playback::stop`. TrackBoy's USB keyboard support maps the spacebar to it.
+- Zero new hooks. Both commands run on the UI thread through the existing dispatch path, so the 3-hook safety envelope is unchanged.
+- `HELLO` now advertises `,focus,transport` in `caps=` on `gen1-3.10.1.12` and `gen2-3.10.1.12`.
+- `mpc-clip-ctl` now supports `focus` and `play-toggle`.
+- Gen 1 (`armv7`) is verified live on an MPC One running firmware 3.10.1.12 (TrackBoy's USB keyboard focus gate and spacebar play/stop). Gen 2 (`aarch64`) focus and transport offsets come from static analysis only and are not yet tested on hardware.
+- Ships as a new release beside 1.2.0.
+
+## 1.2.0 — 3 Dec 2026
+
+- Added read-only track & scene metadata (`meta` cap): `TRACKS` now includes trailing `color=<rrggbb>`, and `SCENES` returns `SCENE row=<r> name="..." color=<rrggbb>` for each scene row.
+- Added native clip launch and stop (`launch` cap): `LAUNCH <row> [col]`, `STOP <col>`, and `STOP_ALL` (all accepting optional `if_epoch=<u32>`), routed through `MpcClipLanes`'s own UI-thread wrappers (`Sequencer::launchRow`, `Sequencer::launchClip`, `ClipPlayers::stopTrack`, `ClipPlayers::stopAll`) so MPC's native launch quantisation and Sequencer-queue posting stay intact. Zero new hooks.
+- `STOP` / `STOP_ALL` return tracks to their `row=0` (Arrange / Main) clips and leave global transport running. This is native MPC Clip Matrix behaviour, not a bridge quirk.
+- `HELLO` now advertises `,pos,meta,launch` in `caps=` on `gen1-3.10.1.12` and `gen2-3.10.1.12`.
+- `mpc-clip-ctl` now supports `scenes`, `launch <row> [col]`, `stop <col>`, and `stop-all`.
+- Gen 1 (`armv7`) is verified live on an MPC One running firmware 3.10.1.12. Gen 2 (`aarch64`) is packaged and not yet tested on hardware.
+- Ships as a new release beside 1.1.0.
 
 ## 1.1.0
 
@@ -63,9 +87,12 @@ The Gen 2 community report by sd88me covers an MPC Live III running MPC OS `3.10
 
 ## Protocol
 
-The socket speaks a newline-delimited line protocol on `/run/mpc-ext.sock`. `HELLO` currently advertises **protocol v2** (`proto=2`). The full command and response set is documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
+The socket speaks a newline-delimited line protocol on `/run/mpc-ext.sock`. `HELLO` currently advertises **protocol v2** (`proto=2`) with `caps=native_clips_rw,tracks,epoch,set_len,pos,meta,launch,focus,transport` on the shipped `3.10.1.12` profiles. The full command and response set is documented in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
-`LIST` reports the effective playback length in `len` (ticks). Main/Sequence rows (`row=0`) also report `loop_len`, the track's independent loop length in ticks. `loop_len=0` means the track follows the sequence length.
+- `TRACKS` reports each track's `col`, `type`, `name`, `plugin`, and (with `meta`) `color=<rrggbb>`. `SCENES` reports each scene row's `row`, `name`, and `color=<rrggbb>`.
+- `LIST` reports the effective playback length in `len` (ticks). Main/Sequence rows (`row=0`) also report `loop_len`, the track's independent loop length in ticks. `loop_len=0` means the track follows the sequence length.
+- `LAUNCH <row> [col]`, `STOP <col>`, and `STOP_ALL` (with `launch`) trigger native quantised scene/clip launches and stops via `MpcClipLanes`, rejecting out-of-range or empty slots cleanly.
+- `FOCUS` (with `focus`) reports the current screen/mode ID, open modal count, and current track/plugin. `PLAY_TOGGLE` (with `transport`) toggles global play/stop.
 
 The MPC Live III report observed `LIST` state `2` for stopped clips and `4` for playing clips. The meanings of other values are unknown.
 

@@ -1,6 +1,14 @@
 [
   {
     "id": "clip-bridge",
+    "version": "1.3.1",
+    "device": "Akai Force",
+    "firmware": "3.10.1.12",
+    "date": "2026-12-04",
+    "notes": "Fork lunarscraper: upstream 1.3.0 + force-3.10.1.12 profile (Build ID 1d93533452bc330028ca60b735b83a4be3e4ebbd). Clips read/write, set-len, undo, pos verified on a Force with 1.2.0-fork on 2026-12-03; launch/meta/transport pending hardware test. CI packages tested.json[0].version."
+  },
+  {
+    "id": "clip-bridge",
     "version": "1.0.0",
     "device": "MPC One",
     "firmware": "3.10.1.12",
@@ -17,10 +25,10 @@
   },
   {
     "id": "clip-bridge",
-    "version": "1.2.0",
-    "device": "Akai Force",
+    "version": "1.3.0",
+    "device": "MPC One",
     "firmware": "3.10.1.12",
     "date": "2026-12-03",
-    "notes": "Force profile force-3.10.1.12, Build ID 1d93533452bc330028ca60b735b83a4be3e4ebbd. Tested by lunarscraper: install, hello/tracks/list/read/pos, write (clip auto-create), undo, set-len, clear working."
+    "notes": "Gen1 only. Firmware build 3.10.1.12, Build ID 851d050eb03ce0b8663aaa572b2599813cbf53d4. Asset MPC-Clip-Bridge-1.3.0-mpc-armv7.zip sha256 baf740129519aa1bb6113da5bd9c5b5d6d18f3cdc50bba8012ba18a77cceb411 (mpc_clip_bridge.so md5 e622c41f42e35a91ac8b368f38109a7a). Tested by Stampman3000 with a build of the same source commit (24155f7): FOCUS gates TrackBoy's native USB keyboard (no notes while typing in naming screens) and PLAY_TOGGLE drives spacebar play/stop. Not tested on aarch64/Gen2."
   }
 ]

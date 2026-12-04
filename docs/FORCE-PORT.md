@@ -7,7 +7,8 @@ Ziel: mpc-clip-bridge läuft auf der Akai Force (MPC OS 3.10.1.12). Danach kann 
 | 1 | Force-Profil aus `/usr/bin/MPC` ableiten | **erledigt** (offline geprüft) |
 | 2 | Build und Lesetest auf der Force | **erledigt** (03.12.2026) |
 | 3 | Schreibtest mit Undo | **erledigt** (03.12.2026), Speichern/Neuladen noch offen |
-| 4 | DrumGen: „TO CLIP“ in den ausgewählten Clip | offen |
+| 4 | DrumGen: „TO CLIP“ in den ausgewählten Clip | **erledigt** (DrumGen 1.3.0, 04.12.2026) |
+| 5 | Upstream 1.3.0 übernommen: Launch/Stop, Szenen, Play/Stop | Profil erweitert (1.3.1), Hardwaretest offen |
 
 ## Ausgangslage
 
@@ -58,6 +59,35 @@ Die Werte wurden aber nicht einfach verschoben übernommen: Jeder einzelne wurde
 Nur aus Gen 1 übernommen, nicht einzeln nachgewiesen: Track-Loop-Schalter (+0x518) und die tieferen Transport-/Tempo-Felder von `POS`. Beides wird nur gelesen und angezeigt; ein Fehler dort ergäbe falsche Zahlen, keinen Absturz.
 
 Ergebnis: Eintrag `force-3.10.1.12` in `src/profiles.c`, Tests in `test/test_profiles.c` (3 Profile, alle bestanden).
+
+## Erweiterung 1.3.1 (Upstream 1.3.0)
+
+Neue Profilwerte, alle in der Force-Binary nachgewiesen:
+
+| Feld | Force | Nachweis |
+|---|---|---|
+| `rva_lanes_launch_clip` | `0x01026f4c` | `MpcClipLanes`-Vtable Slot 16 |
+| `rva_lanes_launch_row` | `0x01025d38` | Slot 35 |
+| `rva_lanes_stop_track` | `0x01026150` | Slot 36 (liest Spurliste +0x1bc) |
+| `rva_lanes_stop_all` | `0x01026384` | Slot 37 |
+| `rva_seq_play` | `0x0200b46c` | Funktionsanfang, 9 Aufrufer, liest Playback +0x3ec |
+| `rva_seq_stop` | `0x0200914c` | Funktionsanfang, 32 Aufrufer, 3 Argumente |
+| `rva_playback_stop` | `0x02023458` | Wrapper (r2 = 0) auf die Stop-Funktion, 22 Aufrufer |
+| Track-Farbe / Szenen | wie Gen 1 | Offsets im Lanes-Code (Stride 136 = `add #0x88`) |
+
+`FOCUS` ist nicht portiert (Singleton von `juce::ModalComponentManager` nicht gefunden) und antwortet `ERR focus_unavailable`. Für Clip-Steuerung wird es nicht gebraucht.
+
+Hardwaretest 1.3.1:
+
+```
+./mpc-clip-ctl hello        # caps=...,pos,meta,launch,transport (ohne focus)
+./mpc-clip-ctl scenes
+./mpc-clip-ctl launch 3 2   # Clip-Zeile 3 auf Spur 3 (quantisiert)
+./mpc-clip-ctl launch 4     # ganze Szene 4
+./mpc-clip-ctl stop 2
+./mpc-clip-ctl stop-all
+./mpc-clip-ctl play-toggle
+```
 
 ## Testergebnis auf der Force (03.12.2026)
 

@@ -144,6 +144,32 @@ typedef struct {
     uint32_t    rva_seq_get_now_tick;
     uint32_t    rva_cp_get_clip_tick;
     uint32_t    rva_cp_is_clip_playing;
+
+    /* Track & scene metadata (optional: 0 = unavailable -> ERR meta_unavailable) */
+    uint32_t    off_track_color;
+    uint32_t    off_clip_pool_scenes;
+    uint32_t    scene_stride;
+    uint32_t    off_scene_name;
+    uint32_t    off_scene_color;
+
+    /* Clip launch & stop via MpcClipLanes UI-thread wrappers (0 = unavailable) */
+    uint32_t    rva_lanes_launch_clip;
+    uint32_t    rva_lanes_launch_row;
+    uint32_t    rva_lanes_stop_track;
+    uint32_t    rva_lanes_stop_all;
+
+    /* UI focus state (optional: 0 = unavailable -> ERR focus_unavailable) */
+    uint32_t    off_root_engine_mode;
+    uint32_t    rva_engine_mode_vptr;
+    uint32_t    off_engine_mode_current;
+    uint32_t    rva_modal_mgr_ptr;
+    uint32_t    rva_modal_mgr_vptr;
+    uint32_t    off_modal_mgr_count;
+
+    /* Global transport play/stop (optional: 0 = unavailable -> ERR transport_unavailable) */
+    uint32_t    rva_seq_play;
+    uint32_t    rva_seq_stop;
+    uint32_t    rva_playback_stop;
 } CbProfile;
 
 /* Returns 1 if the profile has verified playhead/transport coordinates. */
@@ -156,6 +182,53 @@ static inline int cb_profile_has_pos(const CbProfile *prof) {
            prof->rva_seq_get_now_tick != 0u &&
            prof->rva_cp_get_clip_tick != 0u &&
            prof->rva_cp_is_clip_playing != 0u;
+}
+
+/* Returns 1 if the profile has verified track & scene metadata coordinates. */
+static inline int cb_profile_has_meta(const CbProfile *prof) {
+    return prof != NULL &&
+           prof->off_track_color != 0u &&
+           prof->off_lanes_clip_pool != 0u &&
+           prof->off_clip_pool_scenes != 0u &&
+           prof->scene_stride != 0u &&
+           prof->off_scene_name != 0u &&
+           prof->off_scene_color != 0u;
+}
+
+/* Returns 1 if the profile has verified MpcClipLanes launch/stop wrappers. */
+static inline int cb_profile_has_launch(const CbProfile *prof) {
+    return prof != NULL &&
+           prof->rva_sequencer_vptr != 0u &&
+           prof->off_lanes_sequencer != 0u &&
+           prof->rva_lanes_launch_clip != 0u &&
+           prof->rva_lanes_launch_row != 0u &&
+           prof->rva_lanes_stop_track != 0u &&
+           prof->rva_lanes_stop_all != 0u;
+}
+
+/* Returns 1 if the profile has verified UI focus / modal coordinates. */
+static inline int cb_profile_has_focus(const CbProfile *prof) {
+    return prof != NULL &&
+           prof->off_root_engine_mode != 0u &&
+           prof->rva_engine_mode_vptr != 0u &&
+           prof->off_engine_mode_current != 0u &&
+           prof->rva_modal_mgr_ptr != 0u &&
+           prof->rva_modal_mgr_vptr != 0u &&
+           prof->off_modal_mgr_count != 0u;
+}
+
+/* Returns 1 if the profile has verified global transport play/stop methods. */
+static inline int cb_profile_has_transport(const CbProfile *prof) {
+    return prof != NULL &&
+           prof->rva_sequencer_vptr != 0u &&
+           prof->off_lanes_sequencer != 0u &&
+           prof->off_seq_playback != 0u &&
+           prof->off_seq_clock != 0u &&
+           prof->off_playback_transport != 0u &&
+           prof->off_transport_playing != 0u &&
+           prof->rva_seq_play != 0u &&
+           prof->rva_seq_stop != 0u &&
+           prof->rva_playback_stop != 0u;
 }
 
 /* Look up a profile matching both CPU architecture and exact 20-byte Build ID.

@@ -225,6 +225,26 @@ static int cp_is_clip_playing(uintptr_t cp, uintptr_t trk, uint32_t row) {
                           uint8_t (*)(uintptr_t, uintptr_t, uint32_t))(cp, trk, row);
 }
 
+static void lanes_launch_clip(uintptr_t lanes, uint32_t col, uint32_t row) {
+    NATIVE_FN(g_prof->rva_lanes_launch_clip,
+              void (*)(uintptr_t, uintptr_t, uintptr_t))(
+        lanes, (uintptr_t)col, (uintptr_t)row);
+}
+
+static void lanes_launch_row(uintptr_t lanes, uint32_t row) {
+    NATIVE_FN(g_prof->rva_lanes_launch_row, void (*)(uintptr_t, uintptr_t))(
+        lanes, (uintptr_t)row);
+}
+
+static void lanes_stop_track(uintptr_t lanes, uint32_t col) {
+    NATIVE_FN(g_prof->rva_lanes_stop_track, void (*)(uintptr_t, uintptr_t))(
+        lanes, (uintptr_t)col);
+}
+
+static void lanes_stop_all(uintptr_t lanes) {
+    NATIVE_FN(g_prof->rva_lanes_stop_all, void (*)(uintptr_t))(lanes);
+}
+
 static uint64_t monotonic_us(void) {
     struct timespec ts;
     if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
@@ -571,6 +591,10 @@ static void execute_on_ui_thread(uintptr_t ui_per_thread_q) {
         resp->ok = 1;
         resp->ready = ctx_ok;
         resp->has_pos = cb_profile_has_pos(g_prof);
+        resp->has_meta = cb_profile_has_meta(g_prof);
+        resp->has_launch = cb_profile_has_launch(g_prof);
+        resp->has_focus = cb_profile_has_focus(g_prof);
+        resp->has_transport = cb_profile_has_transport(g_prof);
         resp->cols = cols;
         resp->rows = rows;
         resp->sel_col = -1;
@@ -603,7 +627,83 @@ static void execute_on_ui_thread(uintptr_t ui_per_thread_q) {
         g_rev++;
     }
 
+    if (req->kind == CB_CMD_FOCUS) {
+        if (!cb_profile_has_focus(g_prof)) {
+            resp_fail(resp, "focus_unavailable");
+            return;
+        }
+        resp->focus_col = -1;
+        resp->epoch = g_epoch;
+        uintptr_t root = atomic_load_explicit(&g_root, memory_order_acquire);
+        if (ptr_ok(root)) {
+            uintptr_t em = rd_ptr(root + g_prof->off_root_engine_mode);
+            if (has_vptr(em, g_prof->rva_engine_mode_vptr)) {
+                resp->focus_mode = rd32(em + g_prof->off_engine_mode_current);
+            }
+        }
+        uintptr_t modal_slot = g_bias + (uintptr_t)g_prof->rva_modal_mgr_ptr;
+        if (ptr_ok(modal_slot)) {
+            uintptr_t mgr = rd_ptr(modal_slot);
+            if (has_vptr(mgr, g_prof->rva_modal_mgr_vptr)) {
+                int32_t cnt = (int32_t)rd32(mgr + g_prof->off_modal_mgr_count);
+                resp->focus_modal = cnt > 0 ? cnt : 0;
+            }
+        }
+        uintptr_t cur_trk = rd_ptr(project + g_prof->off_project_cur_track);
+        if (has_vptr(cur_trk, g_prof->rva_track_vptr)) {
+            for (uint32_t c = 0; c < cols && c < CB_MAX_TRACKS; c++) {
+                if (clip_track(lanes, c) == cur_trk) {
+                    resp->focus_col = (int32_t)c;
+                    break;
+                }
+            }
+            read_juce_str(cur_trk + g_prof->off_track_name,
+                          resp->focus_track, sizeof(resp->focus_track));
+            uintptr_t prog = 0;
+            const char *tname = track_type_name(cur_trk, &prog);
+            if (strcmp(tname, "plugin") == 0 && ptr_ok(prog)) {
+                read_juce_str(prog + g_prof->off_pluginprog_name,
+                              resp->focus_plugin, sizeof(resp->focus_plugin));
+            }
+        }
+        resp->ok = 1;
+        return;
+    }
+
+    if (req->kind == CB_CMD_PLAY_TOGGLE) {
+        if (!cb_profile_has_transport(g_prof)) {
+            resp_fail(resp, "transport_unavailable");
+            return;
+        }
+        uintptr_t seq = rd_ptr(lanes + g_prof->off_lanes_sequencer);
+        if (!has_vptr(seq, g_prof->rva_sequencer_vptr)) {
+            resp_fail(resp, "invalid_sequencer");
+            return;
+        }
+        uintptr_t pb = rd_ptr(seq + g_prof->off_seq_playback);
+        if (!ptr_ok(pb)) {
+            resp_fail(resp, "invalid_playback");
+            return;
+        }
+        uintptr_t clk = rd_ptr(seq + g_prof->off_seq_clock);
+        uintptr_t tr = rd_ptr(pb + g_prof->off_playback_transport);
+        int playing = (ptr_ok(clk) && *(const uint8_t *)(clk + g_prof->off_transport_playing) != 0) ||
+                      (ptr_ok(tr) && *(const uint8_t *)(tr + g_prof->off_transport_playing) != 0);
+        if (playing) {
+            NATIVE_FN(g_prof->rva_seq_stop, void (*)(uintptr_t, int, int))(seq, 0, 0);
+            NATIVE_FN(g_prof->rva_playback_stop, void (*)(uintptr_t, int))(pb, 0);
+            resp->playing = 0;
+        } else {
+            NATIVE_FN(g_prof->rva_seq_play, void (*)(uintptr_t, int))(seq, 0);
+            resp->playing = 1;
+        }
+        resp->ok = 1;
+        return;
+    }
+
     if (req->kind == CB_CMD_TRACKS) {
+        int has_meta = cb_profile_has_meta(g_prof);
+        resp->has_meta = has_meta;
         for (uint32_t c = 0; c < cols && resp->track_count < CB_MAX_TRACKS; c++) {
             uintptr_t trk = clip_track(lanes, c);
             if (!has_vptr(trk, g_prof->rva_track_vptr)) continue;
@@ -617,7 +717,43 @@ static void execute_on_ui_thread(uintptr_t ui_per_thread_q) {
             if (strcmp(tname, "plugin") == 0 && ptr_ok(prog)) {
                 read_juce_str(prog + g_prof->off_pluginprog_name, ti->plugin, sizeof(ti->plugin));
             }
+            if (has_meta) {
+                ti->color = rd32(trk + g_prof->off_track_color) & 0x00ffffffu;
+            }
         }
+        resp->ok = 1;
+        return;
+    }
+
+    if (req->kind == CB_CMD_SCENES) {
+        if (!cb_profile_has_meta(g_prof)) {
+            resp_fail(resp, "meta_unavailable");
+            return;
+        }
+        uintptr_t clip_pool = rd_ptr(lanes + g_prof->off_lanes_clip_pool);
+        if (!ptr_ok(clip_pool)) {
+            resp_fail(resp, "meta_unavailable");
+            return;
+        }
+        uintptr_t vec_begin = rd_ptr(clip_pool + g_prof->off_clip_pool_scenes);
+        uintptr_t vec_end   = rd_ptr(clip_pool + g_prof->off_clip_pool_scenes + sizeof(uintptr_t));
+        uint32_t count = 0;
+        if (ptr_ok(vec_begin) && vec_end >= vec_begin) {
+            size_t scene_count = (size_t)(vec_end - vec_begin) / (size_t)g_prof->scene_stride;
+            count = rows;
+            if (scene_count < (size_t)count) count = (uint32_t)scene_count;
+            if (count > CB_MAX_SCENES) count = CB_MAX_SCENES;
+        }
+        for (uint32_t r = 0; r < count; r++) {
+            uintptr_t scene = vec_begin + (uintptr_t)r * (uintptr_t)g_prof->scene_stride;
+            CbSceneInfo *si = &resp->scenes[resp->scene_count++];
+            memset(si, 0, sizeof(*si));
+            si->row = r;
+            read_juce_str(scene + g_prof->off_scene_name, si->name, sizeof(si->name));
+            uint8_t has_color = *(const uint8_t *)(scene + g_prof->off_scene_color + 4u);
+            si->color = has_color ? (rd32(scene + g_prof->off_scene_color) & 0x00ffffffu) : 0u;
+        }
+        resp->has_meta = 1;
         resp->ok = 1;
         return;
     }
@@ -714,9 +850,85 @@ static void execute_on_ui_thread(uintptr_t ui_per_thread_q) {
     /* Epoch guard on mutating commands */
     int is_mut = (req->kind == CB_CMD_WRITE_BATCH || req->kind == CB_CMD_REPLACE ||
                   req->kind == CB_CMD_DELETE || req->kind == CB_CMD_CLEAR ||
-                  req->kind == CB_CMD_SET_LEN);
+                  req->kind == CB_CMD_SET_LEN || req->kind == CB_CMD_LAUNCH ||
+                  req->kind == CB_CMD_STOP || req->kind == CB_CMD_STOP_ALL);
     if (is_mut && req->if_epoch != 0 && req->if_epoch != g_epoch) {
         resp_fail(resp, "epoch_mismatch");
+        return;
+    }
+
+    if (req->kind == CB_CMD_LAUNCH || req->kind == CB_CMD_STOP || req->kind == CB_CMD_STOP_ALL) {
+        if (!cb_profile_has_launch(g_prof)) {
+            resp_fail(resp, "launch_unavailable");
+            return;
+        }
+        uintptr_t seq = rd_ptr(lanes + g_prof->off_lanes_sequencer);
+        if (!has_vptr(seq, g_prof->rva_sequencer_vptr)) {
+            resp_fail(resp, "launch_unavailable");
+            return;
+        }
+        if (req->kind == CB_CMD_STOP_ALL) {
+            lanes_stop_all(lanes);
+            resp->ok = 1;
+            return;
+        }
+        if (req->kind == CB_CMD_STOP) {
+            if (req->col >= cols) {
+                resp_fail(resp, "clip_out_of_range");
+                return;
+            }
+            uintptr_t trk = clip_track(lanes, req->col);
+            if (!has_vptr(trk, g_prof->rva_track_vptr)) {
+                resp_fail(resp, "invalid_track");
+                return;
+            }
+            lanes_stop_track(lanes, req->col);
+            resp->ok = 1;
+            return;
+        }
+        /* CB_CMD_LAUNCH */
+        if (req->row >= rows) {
+            resp_fail(resp, "clip_out_of_range");
+            return;
+        }
+        if (req->launch_has_col) {
+            if (req->col >= cols) {
+                resp_fail(resp, "clip_out_of_range");
+                return;
+            }
+            uintptr_t trk = clip_track(lanes, req->col);
+            if (!has_vptr(trk, g_prof->rva_track_vptr)) {
+                resp_fail(resp, "invalid_track");
+                return;
+            }
+            NativeShared clip = clip_lookup(lanes, req->col, req->row);
+            int has_clip = has_vptr(clip.object, g_prof->rva_clip_vptr);
+            shared_release(&clip);
+            if (!has_clip) {
+                resp_fail(resp, "no_clip_at_slot");
+                return;
+            }
+            lanes_launch_clip(lanes, req->col, req->row);
+            resp->ok = 1;
+            return;
+        }
+        int row_has_clip = 0;
+        for (uint32_t c = 0; c < cols; c++) {
+            uintptr_t trk = clip_track(lanes, c);
+            if (!has_vptr(trk, g_prof->rva_track_vptr)) continue;
+            NativeShared clip = clip_lookup(lanes, c, req->row);
+            if (has_vptr(clip.object, g_prof->rva_clip_vptr)) {
+                row_has_clip = 1;
+            }
+            shared_release(&clip);
+            if (row_has_clip) break;
+        }
+        if (!row_has_clip) {
+            resp_fail(resp, "no_clip_at_slot");
+            return;
+        }
+        lanes_launch_row(lanes, req->row);
+        resp->ok = 1;
         return;
     }
 
@@ -1017,6 +1229,10 @@ static int dispatch_to_ui(const CbRequest *req, CbResponse *out_resp) {
             out_resp->ok = 1;
             out_resp->ready = 0;
             out_resp->has_pos = cb_profile_has_pos(g_prof);
+            out_resp->has_meta = cb_profile_has_meta(g_prof);
+            out_resp->has_launch = cb_profile_has_launch(g_prof);
+            out_resp->has_focus = cb_profile_has_focus(g_prof);
+            out_resp->has_transport = cb_profile_has_transport(g_prof);
             out_resp->sel_col = -1;
             out_resp->sel_row = -1;
             return 1;

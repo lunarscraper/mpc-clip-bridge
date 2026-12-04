@@ -3,11 +3,18 @@
  *
  * Usage:
  *   mpc-clip-ctl hello
+ *   mpc-clip-ctl tracks
+ *   mpc-clip-ctl scenes
  *   mpc-clip-ctl list
+ *   mpc-clip-ctl pos [col]
+ *   mpc-clip-ctl launch <row> [col] [if_epoch=<u32>]
+ *   mpc-clip-ctl stop <col> [if_epoch=<u32>]
+ *   mpc-clip-ctl stop-all [if_epoch=<u32>]
  *   mpc-clip-ctl read <col> <row>
  *   mpc-clip-ctl write <col> <row> <note> <tick> <vel> <len> [prob]
  *   mpc-clip-ctl delete <col> <row> <note|-1> <tick_start> <tick_end>
  *   mpc-clip-ctl clear <col> <row>
+ *   mpc-clip-ctl set-len <col> <row> <len_ticks>
  *   mpc-clip-ctl demo-2track [row]   # write drums to col 0 + bass to col 1, then read both
  */
 #include "proto.h"
@@ -106,7 +113,7 @@ static int run_demo_2track(int fd, unsigned row) {
 int main(int argc, char **argv) {
     if (argc < 2) {
         fprintf(stderr,
-            "Usage: mpc-clip-ctl <hello|tracks|list|pos|read|write|delete|clear|set-len|demo-2track> [args...]\n");
+            "Usage: mpc-clip-ctl <hello|tracks|scenes|list|pos|launch|stop|stop-all|read|write|delete|clear|set-len|demo-2track> [args...]\n");
         return 2;
     }
     const char *sock = getenv("MPC_EXT_SOCK");
@@ -121,12 +128,34 @@ int main(int argc, char **argv) {
         rc = send_cmd(fd, "HELLO\n", 0);
     } else if (strcmp(argv[1], "tracks") == 0) {
         rc = send_cmd(fd, "TRACKS\n", 1);
+    } else if (strcmp(argv[1], "scenes") == 0 && argc == 2) {
+        rc = send_cmd(fd, "SCENES\n", 1);
     } else if (strcmp(argv[1], "list") == 0) {
         rc = send_cmd(fd, "LIST\n", 1);
     } else if (strcmp(argv[1], "pos") == 0 && argc == 2) {
         rc = send_cmd(fd, "POS\n", 1);
     } else if (strcmp(argv[1], "pos") == 0 && argc == 3) {
         snprintf(cmd, sizeof(cmd), "POS %s\n", argv[2]);
+        rc = send_cmd(fd, cmd, 0);
+    } else if (strcmp(argv[1], "launch") == 0 && argc == 3) {
+        snprintf(cmd, sizeof(cmd), "LAUNCH %s\n", argv[2]);
+        rc = send_cmd(fd, cmd, 0);
+    } else if (strcmp(argv[1], "launch") == 0 && argc == 4) {
+        snprintf(cmd, sizeof(cmd), "LAUNCH %s %s\n", argv[2], argv[3]);
+        rc = send_cmd(fd, cmd, 0);
+    } else if (strcmp(argv[1], "launch") == 0 && argc == 5) {
+        snprintf(cmd, sizeof(cmd), "LAUNCH %s %s %s\n", argv[2], argv[3], argv[4]);
+        rc = send_cmd(fd, cmd, 0);
+    } else if (strcmp(argv[1], "stop") == 0 && argc == 3) {
+        snprintf(cmd, sizeof(cmd), "STOP %s\n", argv[2]);
+        rc = send_cmd(fd, cmd, 0);
+    } else if (strcmp(argv[1], "stop") == 0 && argc == 4) {
+        snprintf(cmd, sizeof(cmd), "STOP %s %s\n", argv[2], argv[3]);
+        rc = send_cmd(fd, cmd, 0);
+    } else if (strcmp(argv[1], "stop-all") == 0 && argc == 2) {
+        rc = send_cmd(fd, "STOP_ALL\n", 0);
+    } else if (strcmp(argv[1], "stop-all") == 0 && argc == 3) {
+        snprintf(cmd, sizeof(cmd), "STOP_ALL %s\n", argv[2]);
         rc = send_cmd(fd, cmd, 0);
     } else if (strcmp(argv[1], "read") == 0 && argc == 4) {
         snprintf(cmd, sizeof(cmd), "READ %s %s\n", argv[2], argv[3]);
@@ -146,6 +175,10 @@ int main(int argc, char **argv) {
     } else if (strcmp(argv[1], "set-len") == 0 && argc == 5) {
         snprintf(cmd, sizeof(cmd), "SET_LEN %s %s %s\n", argv[2], argv[3], argv[4]);
         rc = send_cmd(fd, cmd, 0);
+    } else if (strcmp(argv[1], "focus") == 0 && argc == 2) {
+        rc = send_cmd(fd, "FOCUS\n", 0);
+    } else if (strcmp(argv[1], "play-toggle") == 0 && argc == 2) {
+        rc = send_cmd(fd, "PLAY_TOGGLE\n", 0);
     } else if (strcmp(argv[1], "demo-2track") == 0) {
         unsigned row = (argc >= 3) ? (unsigned)strtoul(argv[2], NULL, 10) : 0u;
         rc = run_demo_2track(fd, row);
