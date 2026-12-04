@@ -56,8 +56,8 @@ jobs:
       - name: Build ARMv7 and AArch64
         shell: bash
         run: |
-          ./build_armhf.sh
-          ./build_aarch64.sh
+          bash ./build_armhf.sh
+          bash ./build_aarch64.sh
 
       - name: Package catalogue zips
         shell: bash
